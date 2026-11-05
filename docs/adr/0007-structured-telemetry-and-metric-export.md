@@ -4,7 +4,7 @@
 Aceite (2026-10-28)
 
 ## Contexto
-O marco de avaliação da Semana 7 (*TP1 Checkpoint*) exige a demonstração de observabilidade em sistemas de telecomunicações, incluindo:
+O subsistema de observabilidade e métricas exige a demonstração de telemetria completa em sistemas de telecomunicações, incluindo:
 * Registo temporal detalhado de cada comando executado e resposta recebida.
 * Métricas consolidadas de desempenho (latência média, latência máxima, taxa de erro de comandos).
 * Estado final dos serviços de negócio (votos contabilizados, saldo do modem).

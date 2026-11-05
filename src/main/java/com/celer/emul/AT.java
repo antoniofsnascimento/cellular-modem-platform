@@ -198,7 +198,7 @@ AT_LOOP: while((line = in.readLine()) != null){
 
                if (upper.startsWith("AT+COPS?")) {
                   applyLatency(20, 50);
-                  String resp = (modemState == ModemState.IDLE) ? "+COPS: 0,0,\"UTAD Telecom\",7" : "+COPS: 0";
+                  String resp = (modemState == ModemState.IDLE) ? "+COPS: 0,0,\"OpenTelecom\",7" : "+COPS: 0";
                   logServer("TX", resp + " -> OK");
                   out.print("\r\n" + resp + "\r\n\r\nOK\r\n");
                   continue AT_LOOP;

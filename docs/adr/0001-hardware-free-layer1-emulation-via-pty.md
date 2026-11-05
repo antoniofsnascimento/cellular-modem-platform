@@ -4,7 +4,7 @@
 Aceite (2026-10-15)
 
 ## Contexto
-O trabalho prático exige a interação completa com um modem celular (GSM/3G/4G) através do conjunto de comandos Hayes AT, sem recorrer a módulos de hardware físicos (dongles USB ou shields UART). Era necessário definir como seria estabelecida a camada de transporte entre a aplicação cliente e o emulador do modem.
+O sistema exige a interação completa com um modem celular (GSM/3G/4G) através do conjunto de comandos Hayes AT, sem recorrer a módulos de hardware físicos (dongles USB ou shields UART). Era necessário definir como seria estabelecida a camada de transporte entre a aplicação cliente e o emulador do modem.
 
 Duas abordagens foram consideradas:
 1. **Ligação TCP Direta**: A aplicação cliente conecta-se diretamente a uma socket TCP aberta pelo emulador (`127.0.0.1:2001`).

@@ -1,8 +1,8 @@
 {
-  "sessionStart": "2026-11-04T19:18:32.339632Z",
+  "sessionStart": "2026-11-05T16:31:35.324361Z",
   "totalCommands": 21,
-  "avgLatencyMs": 95.67,
-  "maxLatencyMs": 604,
+  "avgLatencyMs": 132.62,
+  "maxLatencyMs": 1079,
   "errorRate": 0.0000,
   "currentBalance": 5.40,
   "votingResults": {
@@ -12,32 +12,37 @@
   "log": [
     {
       "cmd": "AT",
-      "latencyMs": 57,
+      "latencyMs": 50,
       "success": true
     },
     {
       "cmd": "ATI",
-      "latencyMs": 40,
+      "latencyMs": 43,
       "success": true
     },
     {
       "cmd": "AT+CPIN?",
-      "latencyMs": 23,
+      "latencyMs": 47,
       "success": true
     },
     {
       "cmd": "AT+CPIN=0000",
-      "latencyMs": 46,
+      "latencyMs": 50,
       "success": true
     },
     {
       "cmd": "AT+CREG?",
-      "latencyMs": 33,
+      "latencyMs": 49,
       "success": true
     },
     {
       "cmd": "AT+CREG?",
-      "latencyMs": 33,
+      "latencyMs": 47,
+      "success": true
+    },
+    {
+      "cmd": "AT+CREG?",
+      "latencyMs": 36,
       "success": true
     },
     {
@@ -47,27 +52,22 @@
     },
     {
       "cmd": "AT+CREG?",
-      "latencyMs": 34,
+      "latencyMs": 35,
       "success": true
     },
     {
       "cmd": "AT+CREG?",
-      "latencyMs": 39,
+      "latencyMs": 54,
       "success": true
     },
     {
       "cmd": "AT+CREG?",
-      "latencyMs": 29,
-      "success": true
-    },
-    {
-      "cmd": "AT+CREG?",
-      "latencyMs": 43,
+      "latencyMs": 37,
       "success": true
     },
     {
       "cmd": "AT+COPS?",
-      "latencyMs": 35,
+      "latencyMs": 60,
       "success": true
     },
     {
@@ -77,42 +77,42 @@
     },
     {
       "cmd": "AT+CMGF=1",
-      "latencyMs": 49,
+      "latencyMs": 55,
       "success": true
     },
     {
       "cmd": "AT+CSCA?",
-      "latencyMs": 39,
+      "latencyMs": 46,
       "success": true
     },
     {
       "cmd": "AT+CUSD=1,\"*#100#\",15",
-      "latencyMs": 567,
+      "latencyMs": 1079,
       "success": true
     },
     {
       "cmd": "AT+INJECT=\"+351912345678\",\"OPCAO_A\"",
-      "latencyMs": 6,
+      "latencyMs": 7,
       "success": true
     },
     {
       "cmd": "AT+CMGL=\"ALL\"",
-      "latencyMs": 132,
+      "latencyMs": 146,
       "success": true
     },
     {
       "cmd": "AT+CMGR=1",
-      "latencyMs": 79,
+      "latencyMs": 64,
       "success": true
     },
     {
       "cmd": "AT+CMGD=1",
-      "latencyMs": 78,
+      "latencyMs": 65,
       "success": true
     },
     {
       "cmd": "AT+CMGS=+351912345678",
-      "latencyMs": 604,
+      "latencyMs": 772,
       "success": true
     }
   ]

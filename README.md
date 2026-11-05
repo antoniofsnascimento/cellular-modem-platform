@@ -1,6 +1,6 @@
 # Cellular AT Modem & Network Emulation Platform
 
-Repository for Practical Work 1 (TP1) of the Mobile Communications Networks and Services course (Redes e Serviços de Comunicações Móveis - RSCM), Master in Informatics Engineering (MEI) / Degree in Informatics Engineering (LEI), University of Trás-os-Montes e Alto Douro (UTAD).
+An open-source hardware-free emulation platform for GSM/3G/4G cellular modems interacting over the Hayes AT command set (3GPP TS 27.005 and TS 27.007 standards).
 
 ---
 
@@ -24,9 +24,9 @@ The objective of this platform is to emulate the complete lifecycle of a physica
 
 ---
 
-## 2. Weekly Implementation Milestones
+## 2. Implementation Phases & Architecture Milestones
 
-### Week 1 — Environment Setup & Virtual Serial Ports
+### Phase 1 — Environment Setup & Virtual Serial Ports
 * Virtual serial communication channel setup using `socat` pseudo-terminals (`pty`).
 * Verified cross-terminal loopback bridging without physical hardware.
 * Bridge command:
@@ -34,16 +34,16 @@ The objective of this platform is to emulate the complete lifecycle of a physica
   socat -d -d pty,raw,echo=0,link=/tmp/ttyA pty,raw,echo=0,link=/tmp/ttyB
   ```
 
-### Week 2 — AT Command Parser & Network States
+### Phase 2 — AT Command Parser & Network States
 * Cloned and integrated the open-source **CelerSMS** baseline into the Maven project structure (`com.celer.emul.AT`).
 * Standard Hayes commands execution (`AT`, `ATE0`/`ATE1`, `ATI`).
 * Radio & SIM status inquiry:
   * `AT+CPIN?`: SIM card status.
   * `AT+CSQ`: Signal quality report.
   * `AT+CREG?`: Network registration status.
-  * `AT+COPS?`: Operator identification (`UTAD Telecom`).
+  * `AT+COPS?`: Operator identification (`OpenTelecom`).
 
-### Week 3 — Finite State Machine (FSM) & Realistic Radio Latencies
+### Phase 3 — Finite State Machine (FSM) & Realistic Radio Latencies
 * **Deterministic FSM Engine**: Models physical hardware power-up and cellular network negotiation:
   * `BOOT`: Modem powering up (duration: 2000 ms). Commands return `ERROR`.
   * `PIN_REQUIRED`: Hardware operational, SIM locked. Awaiting `AT+CPIN=0000`.
@@ -67,7 +67,7 @@ The objective of this platform is to emulate the complete lifecycle of a physica
 +------------+                          +------------------+
 ```
 
-### Week 4 — Text-Mode SMS Configuration & Transmission
+### Phase 4 — Text-Mode SMS Configuration & Transmission
 * Service Center Address (SMSC) management:
   * `AT+CSCA?`: Returns current SMSC address (e.g., `+CSCA: "+351910000000",145`).
   * `AT+CSCA="<number>"`: Updates SMSC address dynamically.
@@ -75,7 +75,7 @@ The objective of this platform is to emulate the complete lifecycle of a physica
 * Full SMS send flow with interactive prompt (`>`) and `<Ctrl+Z>` termination (`AT+CMGS="<number>"`).
 * Automatic persistence of sent messages into the in-memory store marked as `STO SENT`.
 
-### Week 5 — SMS Storage Management, Asynchronous URC & USSD
+### Phase 5 — SMS Storage Management, Asynchronous URC & USSD
 * **SMS Storage Engine (`SmsRecord`)**:
   * In-memory storage with automatic index sequencing ($1..N$).
   * `AT+CMGL="ALL"`: Lists all stored messages.
@@ -83,7 +83,7 @@ The objective of this platform is to emulate the complete lifecycle of a physica
   * `AT+CMGD=<index>`: Deletes message from storage, freeing capacity according to 3GPP standards.
 * **Asynchronous Notifications (Unsolicited Result Codes - URC)**:
   * Spontaneous delivery notification upon new incoming message: `+CMTI: "SM", <index>`.
-  * Dedicated lab testing injector: `AT+INJECT="<sender>","<text>"`.
+  * Dedicated testing injector: `AT+INJECT="<sender>","<text>"`.
 * **Supplementary Services / USSD**:
   * `AT+CUSD=1,"*#100#",15`: Simulates network balance inquiry with delayed response:
     ```text
@@ -91,7 +91,7 @@ The objective of this platform is to emulate the complete lifecycle of a physica
     OK
     ```
 
-### Week 6 — High-Level Features & Resilient Extensions
+### Phase 6 — High-Level Services & Resilient Extensions
 * **High-Level Feature 1: SMS Voting Center (`VotingService`)**:
   * Decoupled Value-Added Service (VAS) handling inbound SMS voting.
   * Anti-fraud validation: strictly enforces one vote per unique phone number.
@@ -105,7 +105,7 @@ The objective of this platform is to emulate the complete lifecycle of a physica
 * **SIM Card Capacity Protection (`AT+CMGD=1`)**:
   * Proactive memory cleanup after processing each incoming vote, eliminating risk of SIM memory exhaustion (`+CMS ERROR: 322`).
 
-### Week 7 — Client Application, Telemetry Pipeline & Checkpoint
+### Phase 7 — Client Application, Telemetry Pipeline & Dashboard
 * **Client Driver Architecture (`SerialModemDriver`)**:
   * Interfaces with the virtual serial port `/tmp/ttyB` via `jSerialComm`.
   * Semi-blocking I/O mode (`TIMEOUT_READ_SEMI_BLOCKING`) with 100 ms cadence and prompt token matching (`OK`, `ERROR`, `>`).
@@ -122,7 +122,7 @@ The objective of this platform is to emulate the complete lifecycle of a physica
   * Full duplex AT command/response console with millisecond latency measurement and custom command input.
 * **Structured Telemetry Pipeline (`TelemetryCollector`)**:
   * Collects command execution latencies, command count, and error rates.
-  * Serializes structured metrics into `telemetry.json` upon completion for automated grading.
+  * Serializes structured metrics into `telemetry.json` upon completion for performance analysis and verification.
 * **Architecture Decision Records (ADRs)**:
   * Formal engineering records preserved under [`docs/adr/`](docs/adr/README.md) (ADR-001 through ADR-008).
 

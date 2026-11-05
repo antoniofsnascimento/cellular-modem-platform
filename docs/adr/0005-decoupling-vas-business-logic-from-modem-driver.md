@@ -4,7 +4,7 @@
 Aceite (2026-10-24)
 
 ## Contexto
-O trabalho prático exige a implementação de serviços de alto nível (VAS — *Value-Added Services*), como uma Central de Votações por SMS e a monitorização de saldo por USSD.
+A arquitetura do sistema exige a implementação de serviços de alto nível (VAS — *Value-Added Services*), como uma Central de Votações por SMS e a monitorização de saldo por USSD.
 
 Havia o risco arquitetural de acoplar a lógica de negócio (contagem de votos, regras anti-fraude de voto único, extração regex de saldos) diretamente dentro da classe [SerialModemDriver.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/SerialModemDriver.java) ou no próprio emulador [AT.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/emul/AT.java).
 
