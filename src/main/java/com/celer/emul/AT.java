@@ -73,63 +73,6 @@ public final class AT extends Thread{
       /* S38 */ 20  // delay before force disconnect
    };
 
-   public enum ModemState {
-      BOOT,
-      PIN_REQUIRED,
-      REGISTRATION,
-      IDLE
-   }
-
-   static ModemState modemState = ModemState.BOOT;
-   static long stateStartTime = System.currentTimeMillis();
-
-   static void updateModemState(){
-      long elapsed = System.currentTimeMillis() - stateStartTime;
-      if (modemState == ModemState.BOOT && elapsed > 2000){
-         modemState = ModemState.PIN_REQUIRED;
-      } else if (modemState == ModemState.REGISTRATION && elapsed > 5000) {
-         modemState = ModemState.IDLE;
-      }
-   }
-
-   static void applyLatency(long minMs, long maxMs){
-      try{
-         long delay = minMs + (long) (Math.random() * (maxMs - minMs + 1));
-         Thread.sleep(delay);
-      } catch (InterruptedException e) {
-         Thread.currentThread().interrupt();
-      }
-   }
-
-   public static final class SmsRecord {
-      public final int index;
-      public String status;
-      public final String number;
-      public final String timestamp;
-      public final String text;
-
-      private SmsRecord(int index, String status, String number, String text) {
-         this.index = index;
-         this.status = status;
-         this.number = number;
-         this.timestamp = java.time.LocalDateTime.now()
-            .format(java.time.format.DateTimeFormatter.ofPattern("yy/MM/dd,HH:mm:ss+00"));
-         this.text = text;
-      }
-
-      public static SmsRecord incoming(int index, String sender, String text) {
-         return new SmsRecord(index, "REC UNREAD", sender, text);
-      }
-
-      public static SmsRecord sent(int index, String recipient, String text) {
-         return new SmsRecord(index, "STO SENT", recipient, text);
-      }
-   }
-
-   static final List<SmsRecord> smsStore = new ArrayList<SmsRecord>();
-   static int nextSmsIndex = 1;
-   static String smscAddress = "+351910000000";
-
    static void logServer(String tag, String msg) {
       String time = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS"));
       System.out.println(String.format("[%s] [%-7s] %s", time, tag, msg));
@@ -165,9 +108,11 @@ public final class AT extends Thread{
       byte sr[] = new byte[39];
       System.arraycopy(srdef, 0, sr, 0, 39);
       int ii, jj, kk, ll, mm, cc, err, p1, p2, p3, p4, p5, prevcc, cursr = 0, mr = 0, atx = 4;
-      byte cnmi_mode = 1, cnmi_mt = 2, cnmi_bm = 0, cnmi_ds = 1, cnmi_bfr = 0, creg_nn = 0, att_mode = 0, sms_mode = 1, mode = 1; // text mode
+      byte cnmi_mode = 1, cnmi_mt = 1, cnmi_bm = 0, cnmi_ds = 1, cnmi_bfr = 0, creg_nn = 0, att_mode = 0, sms_mode = 1, mode = 1; // text mode
       try{
          in = new BufferedReader(iin);
+         CellularCommandHandler.Session session = new CellularCommandHandler.Session();
+         CellularCommandHandler handler = new CellularCommandHandler(session, in, out);
          if(banner && !in.ready()){
             sb.append("AT Emulator");
             if(port > 0){
@@ -181,120 +126,18 @@ AT_LOOP: while((line = in.readLine()) != null){
 
             line = line.trim();
             if(line.isEmpty()) continue;
-            logServer("RX", line + "  (FSM: " + modemState + ")");
+            logServer("RX", line + "  (FSM: " + CellularCommandHandler.MODEM.current() + ")");
 
-            String upper = line.toUpperCase();
-            if (upper.startsWith("AT+CSCA?") || upper.startsWith("AT+CSCA=") ||
-                    upper.startsWith("AT+CMGL") || upper.startsWith("AT+CMGR=") ||
-                    upper.startsWith("AT+CMGD=") || upper.startsWith("AT+CUSD=") ||
-                    upper.startsWith("AT+COPS?") || upper.startsWith("AT+INJECT=")) {
-
-               updateModemState();
-               if (modemState != ModemState.IDLE) {
-                  logServer("TX", "+CME ERROR: 10");
-                  out.print("\r\n+CME ERROR: 10\r\n");
-                  continue AT_LOOP;
-               }
-
-               if (upper.startsWith("AT+COPS?")) {
-                  applyLatency(20, 50);
-                  String resp = (modemState == ModemState.IDLE) ? "+COPS: 0,0,\"UTAD Telecom\",7" : "+COPS: 0";
-                  logServer("TX", resp + " -> OK");
-                  out.print("\r\n" + resp + "\r\n\r\nOK\r\n");
-                  continue AT_LOOP;
-               } else if (upper.equals("AT+CSCA?")) {
-                  applyLatency(20, 50);
-                  String resp = "+CSCA: \"" + smscAddress + "\",145";
-                  logServer("TX", resp + " -> OK");
-                  out.print("\r\n" + resp + "\r\n\r\nOK\r\n");
-                  continue AT_LOOP;
-               } else if (upper.startsWith("AT+CSCA=")) {
-                  applyLatency(20, 50);
-                  String val = line.substring(8).replace("\"", "").trim();
-                  if (!val.isEmpty()) smscAddress = val.split(",")[0];
-                  logServer("TX", "OK (SMSC: " + smscAddress + ")");
-                  out.print("\r\nOK\r\n");
-                  continue AT_LOOP;
-               } else if (upper.startsWith("AT+CMGL")) {
-                  applyLatency(50, 150);
-                  StringBuilder listResp = new StringBuilder();
-                  synchronized (smsStore) {
-                     for (SmsRecord sms : smsStore) {
-                        listResp.append("\r\n+CMGL: ").append(sms.index).append(",\"")
-                                .append(sms.status).append("\",\"")
-                                .append(sms.number).append("\",,\"")
-                                .append(sms.timestamp).append("\"\r\n")
-                                .append(sms.text);
-                     }
-                  }
-                  logServer("TX", listResp.toString() + "\r\nOK");
-                  out.print(listResp.toString() + "\r\n\r\nOK\r\n");
-                  continue AT_LOOP;
-               } else if (upper.startsWith("AT+CMGR=")) {
-                  applyLatency(30, 80);
-                  int idx = s2i(line.substring(8).trim());
-                  SmsRecord found = null;
-                  synchronized (smsStore) {
-                     for (SmsRecord s : smsStore) {
-                        if (s.index == idx) {
-                           found = s;
-                           if ("REC UNREAD".equals(s.status)) {
-                              s.status = "REC READ";
-                           }
-                           break;
-                        }
-                     }
-                  }
-                  if (found != null) {
-                     String readResp = "\r\n+CMGR: \"" + found.status + "\",\"" + found.number + "\",,\"" + found.timestamp + "\"\r\n" + found.text + "\r\n\r\nOK\r\n";
-                     logServer("TX", "+CMGR: " + found.index + " (" + found.status + ") -> OK");
-                     out.print(readResp);
-                  } else {
-                     logServer("TX", "+CMS ERROR: 321");
-                     out.print("\r\n+CMS ERROR: 321\r\n");
-                  }
-                  continue AT_LOOP;
-               } else if (upper.startsWith("AT+CMGD=")) {
-                  applyLatency(30, 80);
-                  String param = line.substring(8).trim();
-                  boolean removed = false;
-                  synchronized (smsStore) {
-                     if (param.endsWith(",4") || "ALL".equalsIgnoreCase(param)) {
-                        removed = !smsStore.isEmpty();
-                        smsStore.clear();
-                     } else {
-                        int idx = s2i(param.split(",")[0].trim());
-                        removed = smsStore.removeIf(s -> s.index == idx);
-                     }
-                  }
-                  if (removed) {
-                     logServer("TX", "OK (Deleted SMS: " + param + ")");
-                     out.print("\r\nOK\r\n");
-                  } else {
-                     logServer("TX", "+CMS ERROR: 321");
-                     out.print("\r\n+CMS ERROR: 321\r\n");
-                  }
-                  continue AT_LOOP;
-               } else if (upper.startsWith("AT+CUSD=")) {
-                  applyLatency(500, 2000);
-                  String ussdResp = "+CUSD: 0,\"Saldo: 5.40 EUR (Validade: 31/12/2026)\",15";
-                  logServer("TX", ussdResp + " -> OK");
-                  out.print("\r\n" + ussdResp + "\r\n\r\nOK\r\n");
-                  continue AT_LOOP;
-               } else if (upper.startsWith("AT+INJECT=")) {
-                  String[] parts = line.substring(10).replace("\"", "").split(",", 2);
-                  String from = parts.length > 0 ? parts[0].trim() : "+351912345678";
-                  String msg = parts.length > 1 ? parts[1].trim() : "Test message";
-                  int newIdx;
-                  synchronized (smsStore) {
-                     newIdx = nextSmsIndex++;
-                     smsStore.add(SmsRecord.incoming(newIdx, from, msg));
-                  }
-                  logServer("URC", "Incoming SMS stored at index " + newIdx);
-                  out.print("\r\n+CMTI: \"SM\"," + newIdx + "\r\n\r\nOK\r\n");
-                  continue AT_LOOP;
-               }
-            }
+            session.echo = echo;
+            session.textMode = mode == 1;
+            session.cnmiMt = cnmi_mt;
+            if(!banner && session.echo)
+               out.print(line + "\r\n");
+            boolean handled = handler.handle(line);
+            echo = session.echo;
+            mode = (byte)(session.textMode ? 1 : 0);
+            if(handled)
+               continue;
 
             // Each line can contain a single AT command or multiple concatenated AT commands
             ii = kk = 0;
@@ -564,15 +407,11 @@ AT_LOOP: while((line = in.readLine()) != null){
                      err = 2;
                      break;
                   }
-                  String sentBody = sb.toString();
                   sb.setLength(0);
                   if((mr = (mr + 1) & 0xFF) == 0)
                      mr = 1;
                   rs = sb.append("+CMGS: ").append(mr).toString();
-                  synchronized (smsStore) {
-                     smsStore.add(SmsRecord.sent(nextSmsIndex++, String.valueOf(p1), sentBody));
-                  }
-                  logServer("STORE", "Sent SMS stored (MR: " + mr + ")");
+                  logServer("TX", "PDU-mode SMS accepted (MR: " + mr + ")");
                   break;
                case 0x00000078: // ATX[0] (Smartmodem result codes)
                   atx = 0;
@@ -638,8 +477,7 @@ AT_LOOP: while((line = in.readLine()) != null){
                   echo = verb = true;
                   quiet = false;
                   atx = 4;
-                  cnmi_mode = cnmi_ds = mode = 1;
-                  cnmi_mt = 2;
+                  cnmi_mode = cnmi_ds = mode = cnmi_mt = 1;
                   cursr = cnmi_bm = cnmi_bfr = creg_nn = att_mode = 0;
                   System.arraycopy(srdef, 0, sr, 0, 39);
                   break;
@@ -665,17 +503,6 @@ AT_LOOP: while((line = in.readLine()) != null){
                   }
                   mode = (byte)(jj & 0x0F);
                   break;
-                  case 0x2B637371: // AT+CSQ (get signal strength)
-                     if(mm != 0x00000000){
-                        err = 4;
-                        break;
-                     }
-                     if (modemState == ModemState.IDLE) {
-                        rs = "+CSQ: 21,0"; // Sinal forte
-                     } else {
-                        rs = "+CSQ: 99,99"; // Sinal indetetável / offline
-                     }
-                     break;
                case 0x73713D3F: // AT+CSQ=? (test signal strength availability)
                   if(mm != 0x00002B63){
                      err = 4;
@@ -776,31 +603,6 @@ AT_LOOP: while((line = in.readLine()) != null){
                   }
                   rs = "+CGSMS: (0-3)";
                   break;
-               case 0x70696E3D: // AT+CPIN=
-                  if(mm != 0x00002B63 || p1 < 0 || p1 > 9999){
-                     err = 4;
-                     break;
-                  }
-                  if (modemState == ModemState.PIN_REQUIRED) {
-                     modemState = ModemState.REGISTRATION; // Avança de estado
-                     stateStartTime = System.currentTimeMillis();
-                  } else if (modemState != ModemState.BOOT) {
-                     err = 4; // Error: It was already unlocked
-                  }
-                  break;
-               case 0x70696E3F: // AT+CPIN?
-                  if(mm != 0x00002B63){
-                     err = 4;
-                     break;
-                  }
-                  if (modemState == ModemState.BOOT) {
-                     err = 4; // Not ready
-                  } else if (modemState == ModemState.PIN_REQUIRED) {
-                     rs = "+CPIN: SIM PIN";
-                  } else {
-                     rs = "+CPIN: READY";
-                  }
-                  break;
                case 0x696E3D3F: // AT+CPIN=?
                   if(mm != 0x002B6370){
                      err = 4;
@@ -846,30 +648,12 @@ AT_LOOP: while((line = in.readLine()) != null){
                   rs = sb.append("+CNMI: ").append((char)(0x30 + cnmi_mode)).append(',').append((char)(0x30 + cnmi_mt)).append(','
                      ).append((char)(0x30 + cnmi_bm)).append(',').append((char)(0x30 + cnmi_ds)).append(',').append((char)(0x30 + cnmi_bfr)).toString();
                   break;
-               case 0x65673D30: // AT+CREG=0 (disable network registration unsolicited result code)
-               case 0x65673D31: // AT+CREG=1 (enable network registration unsolicited result code +CREG: <stat>)
-                  if(mm != 0x002B6372){
-                     err = 4;
-                     break;
-                  }
-                  creg_nn = (byte)(jj & 0x0F);
-                  break;
                case 0x65673D3F: // AT+CREG=? (query supported values)
                   if(mm != 0x002B6372){
                      err = 4;
                      break;
                   }
                   rs = "+CREG: (0-1)";
-                  break;
-               case 0x7265673F: // AT+CREG?
-                  if(mm != 0x00002B63){
-                     err = 4;
-                     break;
-                  }
-                  int regStat = 0;
-                  if (modemState == ModemState.REGISTRATION) regStat = 2; // À procura de rede
-                  else if (modemState == ModemState.IDLE) regStat = 1; // Registado
-                  rs = sb.append("+CREG: ").append((char)(0x30 + creg_nn)).append(',').append(regStat).toString();
                   break;
                case 0x2B2B6174: // +++AT (TIES)
                   if(mm != 0x0000002B){
@@ -884,15 +668,8 @@ AT_LOOP: while((line = in.readLine()) != null){
                   err = 4;
                }
 
-               updateModemState();
-               long minLat = 20, maxLat = 50;
-               if (jj == 0x2B637371) {
-                  minLat = 10; maxLat = 10;
-               } else if (jj == 0x6D67733D) {
-                  minLat = 200; maxLat = 800;
-               }
-               applyLatency(minLat, maxLat);
-               logServer("LATENCY", minLat + "-" + maxLat + "ms | FSM: " + modemState);
+               long delay = EmulatorConfig.get().applyLatency(jj == 0x6D67733D ? "CMGS" : "default");
+               logServer("LATENCY", delay + " ms | FSM: " + CellularCommandHandler.MODEM.current());
                if(rs != null) logServer("TX", rs);
 
                // Echo the AT response

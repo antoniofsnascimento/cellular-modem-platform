@@ -1,28 +1,35 @@
-# ADR-003: Modelação da Máquina de Estados (FSM) e Atrasos Rádio Reais
+# ADR-003: Modem State Machine and Configurable Latency Table
 
-## Estado
-Aceite (2026-10-20)
+* **Status**: Accepted
+* **Date**: 2026-10-20
+* **Author**: António Nascimento
 
-## Contexto
-Um emulador simplista que responda instantaneamente `OK` a qualquer comando AT ignora os fenómenos físicos de hardware e rádio:
-1. No arranque a frio (*Power-on*), os condensadores de alimentação carregam, as tensões estabilizam e o processador de banda base carrega o firmware da memória flash (demora típica: 1.5 a 3 segundos).
-2. O cartão SIM requer autenticação de segurança via PIN antes de libertar a identidade IMSI.
-3. A procura de rede rádio (*Network Search*) exige que o transceptor RF varra canais de rádio frequência (canais BCCH em 2G ou blocos SSB em 5G) e complete o handshake de fixação de célula (*Cell Selection/Registration*), o que demora vários segundos.
+---
 
-## Decisão
-Implementar no emulador [AT.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/emul/AT.java) uma **Máquina de Estados Finitos (FSM) explícita e determinística**:
-* `BOOT`: Duração de 2000 ms. Rejeita comandos com `ERROR`.
-* `PIN_REQUIRED`: Modem funcional mas rádio desligado. `AT+CPIN?` responde `+CPIN: SIM PIN`. Desbloqueado apenas com `AT+CPIN=0000`.
-* `REGISTRATION`: Duração de 5000 ms após desbloqueio. `AT+CREG?` responde `+CREG: 0,2` (Searching). Transita automaticamente para `IDLE` após 5 segundos.
-* `IDLE`: Registado na Home Network (`+CREG: 0,1`). Pilha completa de SMS e USSD habilitada.
+## 1. Context
 
-Associou-se também uma tabela de latências rádio parametrizada (AT básico: 20-50 ms; CSQ: 10 ms; CMGS: 200-800 ms; CUSD: 500-2000 ms).
+An emulator that answers every command immediately with `OK` hides the behaviour a client must handle: the baseband start-up after power-on, the SIM PIN, the network search and the different response times of local commands, SMS submission and USSD.
 
-## Consequências
-### Positivas
-* Comportamento rádio de alta fidelidade que obriga a aplicação cliente a implementar verificações reais de estado e esperas ativas.
-* Previne que uma aplicação tente transmitir mensagens sem antes confirmar o registo na célula.
-* Facilidade de demonstração académica das várias fases do ciclo de vida celular.
+## 2. Decision
 
-### Negativas
-* Obriga os testes automatizados a aguardar a janela de transição de 5 segundos para o registo na rede.
+`ModemStateMachine` implements the lifecycle **BOOT → PIN_REQUIRED → REGISTRATION → IDLE**:
+
+* BOOT lasts `fsm.boot.ms` (2000 ms); SIM-related commands return SIM busy.
+* PIN_REQUIRED waits for `AT+CPIN=<sim.pin>`; a wrong PIN returns `+CME ERROR: 16`.
+* REGISTRATION lasts `fsm.registration.ms` (5000 ms) with `+CREG: 0,2`.
+* IDLE reports `+CREG: 0,1` and enables SMS submission and USSD.
+* `AT+CFUN=1,1` returns to BOOT.
+
+Time-driven transitions are evaluated whenever the state is read, so the first query after a deadline already reports the new state.
+
+Response times follow a latency table defined in `at-emulator.properties` (`latency.<command>=<min>,<max>`): 20–50 ms by default, 10 ms for `AT+CSQ`, 200–800 ms for `AT+CMGS`, 500–3000 ms for `AT+CUSD`. Values can be overridden by an external file (`-Dat.config`) or by system properties, and `latency.scale` multiplies all ranges.
+
+## 3. Consequences
+
+### Positive
+* The client must verify the SIM and registration state before using the services.
+* Timing and latency are configurable without changing the code.
+* The automated tests run with zero latency and shortened timers while observing the same transitions.
+
+### Negative
+* The state belongs to the single emulated modem and is shared by all TCP sessions.

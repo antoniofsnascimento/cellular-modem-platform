@@ -1,0 +1,98 @@
+
+>>> 1. Basic commands
+[ OK ] ATE0 -> OK (37 ms)
+[ OK ] AT+CMEE=1 -> OK (32 ms)
+[ OK ] AT -> OK (27 ms)
+[ OK ] ATI -> C102 | OK (51 ms)
+
+>>> 2. SIM and network registration
+[FAIL] AT+CPIN? -> +CME ERROR: 14 (28 ms)
+[FAIL] AT+CPIN? -> +CME ERROR: 14 (33 ms)
+[FAIL] AT+CPIN? -> +CME ERROR: 14 (25 ms)
+[ OK ] AT+CPIN? -> +CPIN: SIM PIN | OK (37 ms)
+[ OK ] AT+CPIN=0000 -> OK (33 ms)
+[ OK ] AT+CREG? -> +CREG: 0,2 | OK (34 ms)
+[ OK ] AT+CREG? -> +CREG: 0,2 | OK (30 ms)
+[ OK ] AT+CREG? -> +CREG: 0,2 | OK (38 ms)
+[ OK ] AT+CREG? -> +CREG: 0,2 | OK (36 ms)
+[ OK ] AT+CREG? -> +CREG: 0,2 | OK (48 ms)
+[ OK ] AT+CREG? -> +CREG: 0,1 | OK (24 ms)
+Registered on the home network.
+[ OK ] AT+COPS? -> +COPS: 0,0,"OpenTelecom",7 | OK (32 ms)
+[ OK ] AT+CSQ -> +CSQ: 21,0 | OK (12 ms)
+[ OK ] AT+CGREG? -> +CGREG: 0,1 | OK (40 ms)
+
+>>> 3. SMS configuration
+[ OK ] AT+CMGF=1 -> OK (29 ms)
+[ OK ] AT+CSCA? -> +CSCA: "+351910000000",145 | OK (52 ms)
+[ OK ] AT+CNMI=2,1,0,0,0 -> OK (53 ms)
+[ OK ] AT+CPMS? -> +CPMS: "SM",0,20,"SM",0,20,"SM",0,20 | OK (44 ms)
+
+>>> 4. USSD balance service
+[ OK ] AT+CUSD=1,"*#100#",15 -> OK | +CUSD: 0,"Saldo: 5.40 EUR (Validade: 31/12/2026)",15 (3004 ms)
+  USSD *#100# -> ANSWERED (balance received)
+Balance: 5.40 EUR
+[FAIL] AT+CUSD=1,"*#123#",15 -> +CME ERROR: 515 (1 ms)
+  USSD *#123# -> NOT_SUPPORTED (+CME ERROR: 515)
+[FAIL] AT+CUSD=1,"*#000#",15 -> OK (4047 ms)
+  USSD *#000# -> TIMEOUT (no network answer within the timeout)
+
+>>> 5. SMS voting service
+[ OK ] AT+INJECT="+351912345678","OPCAO_A" -> +CMTI: "SM",1 | OK (5 ms)
+[ OK ] AT+CMGR=1 -> +CMGR: "REC UNREAD","+351912345678",,"26/11/19,18:17:12+00" | OPCAO_A | OK (70 ms)
+  Vote from +351912345678: Vote accepted for OPCAO_A. Thank you!
+[ OK ] AT+CMGD=1 -> OK (57 ms)
+[ OK ] AT+INJECT="+351913333333","opcao_b" -> +CMTI: "SM",1 | OK (1 ms)
+[ OK ] AT+CMGR=1 -> +CMGR: "REC UNREAD","+351913333333",,"26/11/19,18:17:12+00" | opcao_b | OK (66 ms)
+  Vote from +351913333333: Vote accepted for OPCAO_B. Thank you!
+[ OK ] AT+CMGD=1 -> OK (72 ms)
+[ OK ] AT+INJECT="+351912345678","OPCAO_B" -> +CMTI: "SM",1 | OK (1 ms)
+[ OK ] AT+CMGR=1 -> +CMGR: "REC UNREAD","+351912345678",,"26/11/19,18:17:12+00" | OPCAO_B | OK (61 ms)
+  Vote from +351912345678: Vote rejected: Number already voted.
+[ OK ] AT+CMGD=1 -> OK (72 ms)
+[ OK ] AT+INJECT="+351914444444","OPCAO_C" -> +CMTI: "SM",1 | OK (2 ms)
+[ OK ] AT+CMGR=1 -> +CMGR: "REC UNREAD","+351914444444",,"26/11/19,18:17:12+00" | OPCAO_C | OK (69 ms)
+  Vote from +351914444444: Vote rejected: Invalid option. Available: [OPCAO_A, OPCAO_B]
+[ OK ] AT+CMGD=1 -> OK (58 ms)
+[ OK ] AT+CMGL="ALL" -> OK (153 ms)
+
+>>> 6. Resilient SMS confirmation (fault injection p = 50 %, seed 7)
+[ OK ] AT+FAULT=50,7 -> OK (1 ms)
+[FAIL] AT+CMGS="+351912345678" -> +CMS ERROR: 500 (711 ms)
+[ OK ] AT+CMGS="+351912345678" -> +CMGS: 1 | OK (229 ms)
+  Confirmation to +351912345678: OK after 2 attempt(s)
+[ OK ] AT+CMGS="+351913333333" -> +CMGS: 2 | OK (791 ms)
+  Confirmation to +351913333333: OK after 1 attempt(s)
+[ OK ] AT+FAULT=0 -> OK (1 ms)
+
+TELEMETRY SUMMARY
+Port:                 /tmp/ttyB-e2e-2001
+Commands:             43
+Error rate:           13.95 %
+Latency avg/min/max:  238.3 / 1 / 4047 ms
+SMS sent / received:  2 / 4
+Votes:                {OPCAO_A=1, OPCAO_B=1} (total 2)
+Balance:              5.40 EUR
+Latency per command (count, avg, max ms):
+  AT             1     27.0     27
+  AT+CGREG       1     40.0     40
+  AT+CMEE        1     32.0     32
+  AT+CMGD        4     64.8     72
+  AT+CMGF        1     29.0     29
+  AT+CMGL        1    153.0    153
+  AT+CMGR        4     66.5     70
+  AT+CMGS        3    577.0    791
+  AT+CNMI        1     53.0     53
+  AT+COPS        1     32.0     32
+  AT+CPIN        5     31.2     37
+  AT+CPMS        1     44.0     44
+  AT+CREG        6     35.0     48
+  AT+CSCA        1     52.0     52
+  AT+CSQ         1     12.0     12
+  AT+CUSD        3   2350.7   4047
+  AT+FAULT       2      1.0      1
+  AT+INJECT      4      2.3      5
+  ATE0           1     37.0     37
+  ATI            1     51.0     51
+
+Telemetry written to telemetry.json

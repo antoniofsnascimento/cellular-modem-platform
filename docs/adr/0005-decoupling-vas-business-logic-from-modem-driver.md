@@ -1,30 +1,29 @@
-# ADR-005: Desacoplamento da Lógica de Negócio (VAS) do Driver de Modem
+# ADR-005: Separation of the Value-Added Services from the Modem Driver
 
-## Estado
-Aceite (2026-10-24)
+* **Status**: Accepted
+* **Date**: 2026-10-24
+* **Author**: António Nascimento
 
-## Contexto
-O trabalho prático exige a implementação de serviços de alto nível (VAS — *Value-Added Services*), como uma Central de Votações por SMS e a monitorização de saldo por USSD.
+---
 
-Havia o risco arquitetural de acoplar a lógica de negócio (contagem de votos, regras anti-fraude de voto único, extração regex de saldos) diretamente dentro da classe [SerialModemDriver.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/SerialModemDriver.java) ou no próprio emulador [AT.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/emul/AT.java).
+## 1. Context
 
-Se esse acoplamento ocorresse:
-1. O modem deixaria de ser genérico (passaria a "saber" o que é uma votação).
-2. Não seria possível enviar ou receber mensagens vulgares entre telemóveis sem passar por regras de votos.
-3. Violaria o Princípio da Responsabilidade Única (*Single Responsibility Principle* — SRP).
+The platform provides two value-added services: SMS televoting and prepaid balance monitoring over USSD. Placing their rules (vote counting, one vote per number, balance extraction) in the serial driver or in the emulator would make those components specific to one service and would mix transport and business responsibilities.
 
-## Decisão
-Seguir os princípios da **Arquitetura Limpa (Clean Architecture)**:
-1. O emulador [AT.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/emul/AT.java) e o driver [SerialModemDriver.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/SerialModemDriver.java) são componentes genéricos de camada física e de transporte, sem qualquer conhecimento de votos ou tarifários.
-2. A lógica de negócio reside em serviços dedicados e testáveis unitariamente:
-   * [VotingService.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/VotingService.java): Gere as opções válidas, mantém a contagem e aplica a política anti-fraude (1 voto por número de telemóvel).
-   * [UssdService.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/UssdService.java): Extrai através de expressões regulares o saldo numérico da resposta USSD da operadora e gera alertas de saldo crítico.
+## 2. Decision
 
-## Consequências
-### Positivas
-* O modem mantém a capacidade de enviar e receber qualquer tipo de mensagem arbitrária sem restrições.
-* O `VotingService` pode ser testado isoladamente sem necessidade de portas série ou emuladores a correr.
-* Permite ligar facilmente novas interfaces (GUI ou web) aos mesmos serviços.
+* The emulator and `SerialModemDriver` are generic: they exchange AT commands and know nothing about votes or balances.
+* `SmsParser` converts AT responses (`+CMTI`, `+CMGR`) into messages.
+* `VotingService` receives the sender and text of each message, validates the option (case-insensitive) and enforces one vote per sender.
+* `UssdService` interprets the USSD outcome (answer, unsupported service, timeout, failure), extracts the balance and raises a low-balance alert.
+* `ClientApp` and `ModemGuiApp` orchestrate driver, parser and services.
 
-### Negativas
-* Requer um orquestrador ([ClientApp.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/ClientApp.java)) que faça a ponte entre a leitura do driver e a invocação do serviço.
+## 3. Consequences
+
+### Positive
+* The modem can send and receive arbitrary messages.
+* The services are tested without a serial port or emulator (tests K02–K04).
+* The command-line client and the graphical dashboard share the same services.
+
+### Negative
+* An orchestrating layer is required between the driver and the services.

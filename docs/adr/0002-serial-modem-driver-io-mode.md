@@ -1,23 +1,34 @@
-# ADR-002: Modo de Leitura Semi-Bloqueante com Timeout no Driver Série (`jSerialComm`)
+# ADR-002: Semi-Blocking Serial Reads with Final-Result Detection
 
-## Estado
-Aceite (2026-10-18)
+* **Status**: Accepted
+* **Date**: 2026-10-18
+* **Author**: António Nascimento
 
-## Contexto
-Na comunicação com modems celulares, os tempos de resposta aos comandos AT variam drasticamente: um comando local como `AT+CSQ` demora cerca de 10 ms, enquanto o envio de um SMS (`AT+CMGS`) demora entre 200 ms e 800 ms, e uma sessão USSD (`AT+CUSD`) pode demorar até 2000 ms. 
+---
 
-A escolha do modo de I/O na biblioteca `jSerialComm` determinava a estabilidade da leitura:
-* **Não Bloqueante (`TIMEOUT_NONBLOCKING`)**: Retorna de imediato se o buffer estiver vazio, originando leituras parciais e falsos fins de mensagem (EOF prematuro).
-* **Bloqueante Puro (`TIMEOUT_READ_BLOCKING`)**: Bloqueia a thread até ler o número exato de bytes requisitados. Como o tamanho da resposta AT é desconhecido *a priori*, causava esperas indefinidas (hang).
+## 1. Context
 
-## Decisão
-Configurar o driver [SerialModemDriver.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/SerialModemDriver.java) em modo **Semi-Bloqueante (`TIMEOUT_READ_SEMI_BLOCKING`)** com um timeout de leitura de 100 ms entre bytes, associado a um acumulador que pesquisa ativamente os terminadores de protocolo padrão 3GPP (`\r\nOK\r\n`, `\r\nERROR\r\n`, `\r\n+CME ERROR:`, ou o prompt `> ` no caso do SMS).
+AT response times vary by two orders of magnitude: about 10 ms for `AT+CSQ`, 200–800 ms for `AT+CMGS` and up to 3 s for a USSD answer. The read mode of jSerialComm determines how the end of a response is detected:
 
-## Consequências
-### Positivas
-* Respostas curtas são recolhidas assim que o terminador `OK` chega, sem esperar pelo tempo limite máximo global (5000 ms).
-* Suporte nativo ao prompt interativo `> ` necessário para a terminação de mensagens SMS com `<Ctrl+Z>`.
-* Imunidade a bloqueios permanentes caso o modem deixe de responder.
+* **Non-blocking** reads return immediately when the buffer is empty and produce partial responses.
+* **Blocking** reads wait for a fixed number of bytes, which is unknown for an AT response, and may wait indefinitely.
 
-### Negativas
-* O driver precisa de analisar o fluxo de caracteres linha a linha para detetar os terminadores do protocolo AT.
+## 2. Decision
+
+`SerialModemDriver` opens the port in **semi-blocking** mode with a 100 ms read timeout and reads **line by line** until a final result code (`OK`, `ERROR`, `+CME ERROR: <n>`, `+CMS ERROR: <n>`, `NO CARRIER`) or a deadline:
+
+* 5 s for ordinary commands and 10 s for the SMS text phase;
+* for `AT+CMGS`, the driver waits for the `> ` prompt (or a final error that replaces it) before sending the text and Ctrl+Z;
+* for USSD, after the final `OK` the driver waits for the unsolicited `+CUSD` until the request timeout ([ADR-010](0010-ussd-deferred-answer-and-failure-scenarios.md)).
+
+A command succeeds only when its final result code is `OK`; the echoed command line, if present, is removed from the response.
+
+## 3. Consequences
+
+### Positive
+* Short responses return as soon as the final result code arrives.
+* Errors such as `+CME ERROR: 11` are classified as failures and can trigger retransmission.
+* No read can block indefinitely.
+
+### Negative
+* Unsolicited result codes are only collected while a command is in progress; an asynchronous listener was not required by the scenarios of the platform.
