@@ -1,26 +1,30 @@
-# ADR-007: Telemetria Estruturada e Exportação Contínua em JSON
+# ADR-007: Structured Telemetry and JSON Export
 
-## Estado
-Aceite (2026-10-28)
+* **Status**: Accepted
+* **Date**: 2026-10-28
+* **Author**: António Nascimento
 
-## Contexto
-O subsistema de observabilidade e métricas exige a demonstração de telemetria completa em sistemas de telecomunicações, incluindo:
-* Registo temporal detalhado de cada comando executado e resposta recebida.
-* Métricas consolidadas de desempenho (latência média, latência máxima, taxa de erro de comandos).
-* Estado final dos serviços de negócio (votos contabilizados, saldo do modem).
-* Exportação estruturada para ficheiro acessível para auditoria e avaliação automática.
+---
 
-## Decisão
-Criar o módulo [TelemetryCollector.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/TelemetryCollector.java) que:
-1. Regista de forma imutável cada execução através do record [CommandResult.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/CommandResult.java).
-2. Calcula em tempo de execução métricas de engenharia (latência média e máxima em ms, taxa de erro em percentagem).
-3. Produz um resumo formatado para a consola e serializa os dados em JSON nativo (`telemetry.json`).
+## 1. Context
 
-## Consequências
-### Positivas
-* Fornece evidências determinísticas e auditáveis para a avaliação dos docentes.
-* Não depende de bibliotecas externas pesadas para serialização JSON (utiliza formatação limpa e determinística).
-* Permite integração futura com ferramentas de visualização e dashboards de monitorização (ex.: Grafana, Kibana).
+The behaviour of the client must be observable and auditable: each exchange with the modem (time, port, command, response, outcome, latency) and summary metrics (error rate, latency per command, messages sent and received), together with the final state of the services.
 
-### Negativas
-* O ficheiro `telemetry.json` é gerado localmente na raiz do projeto, devendo ser gerido no controlo de versões ou ignorado em execuções sucessivas.
+## 2. Decision
+
+`TelemetryCollector` records every `CommandResult` and produces:
+
+* a log entry per exchange with `timestamp`, `port`, `command`, `response`, `finalResult`, `latencyMs` and `success`;
+* summary metrics: number of commands, error rate, average and maximum latency, latency statistics per command, SMS sent (successful `AT+CMGS`) and received (`+CMTI`/`+CMT`), votes and balance;
+* a console summary and a JSON file.
+
+Numbers are formatted with `Locale.ROOT` and strings are escaped, so the file is valid JSON on any system locale (test K07). The emulator keeps its own log on the standard output, with the modem state of each received command.
+
+## 3. Consequences
+
+### Positive
+* The client-side log and the server-side log together cover command, response, latency and internal state.
+* No external JSON library is required at run time.
+
+### Negative
+* The file is written at the end of the run; an interrupted run produces only the console output.

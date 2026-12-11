@@ -1,0 +1,89 @@
+AT Emulator on port 2001, 4 workers
+Ctrl+C to exit
+[18:16:57.995] [RX     ] ATE0  (FSM: BOOT)
+[18:16:58.013] [RX     ] AT+CMEE=1  (FSM: BOOT)
+[18:16:58.045] [RX     ] AT  (FSM: BOOT)
+[18:16:58.072] [LATENCY] 20 ms | FSM: BOOT
+[18:16:58.073] [RX     ] ATI  (FSM: BOOT)
+[18:16:58.124] [LATENCY] 46 ms | FSM: BOOT
+[18:16:58.124] [TX     ] C102
+[18:16:58.125] [RX     ] AT+CPIN?  (FSM: BOOT)
+[18:16:58.153] [TX     ] +CME ERROR: 14 (CME 14)
+[18:16:58.653] [RX     ] AT+CPIN?  (FSM: BOOT)
+[18:16:58.684] [TX     ] +CME ERROR: 14 (CME 14)
+[18:16:59.189] [RX     ] AT+CPIN?  (FSM: BOOT)
+[18:16:59.212] [TX     ] +CME ERROR: 14 (CME 14)
+[18:16:59.717] [RX     ] AT+CPIN?  (FSM: BOOT)
+[18:16:59.753] [TX     ] +CPIN: SIM PIN
+[18:16:59.754] [RX     ] AT+CPIN=0000  (FSM: PIN_REQUIRED)
+[18:16:59.786] [FSM    ] PIN accepted -> REGISTRATION
+[18:16:59.787] [RX     ] AT+CREG?  (FSM: REGISTRATION)
+[18:16:59.820] [TX     ] +CREG: 0,2
+[18:17:00.823] [RX     ] AT+CREG?  (FSM: REGISTRATION)
+[18:17:00.853] [TX     ] +CREG: 0,2
+[18:17:01.859] [RX     ] AT+CREG?  (FSM: REGISTRATION)
+[18:17:01.895] [TX     ] +CREG: 0,2
+[18:17:02.902] [RX     ] AT+CREG?  (FSM: REGISTRATION)
+[18:17:02.936] [TX     ] +CREG: 0,2
+[18:17:03.939] [RX     ] AT+CREG?  (FSM: REGISTRATION)
+[18:17:03.985] [TX     ] +CREG: 0,2
+[18:17:04.992] [RX     ] AT+CREG?  (FSM: IDLE)
+[18:17:05.015] [TX     ] +CREG: 0,1
+[18:17:05.016] [RX     ] AT+COPS?  (FSM: IDLE)
+[18:17:05.047] [TX     ] +COPS: 0,0,"OpenTelecom",7
+[18:17:05.048] [RX     ] AT+CSQ  (FSM: IDLE)
+[18:17:05.060] [TX     ] +CSQ: 21,0
+[18:17:05.060] [RX     ] AT+CGREG?  (FSM: IDLE)
+[18:17:05.100] [TX     ] +CGREG: 0,1
+[18:17:05.101] [RX     ] AT+CMGF=1  (FSM: IDLE)
+[18:17:05.131] [RX     ] AT+CSCA?  (FSM: IDLE)
+[18:17:05.181] [TX     ] +CSCA: "+351910000000",145
+[18:17:05.184] [RX     ] AT+CNMI=2,1,0,0,0  (FSM: IDLE)
+[18:17:05.234] [LATENCY] 49 ms | FSM: IDLE
+[18:17:05.237] [RX     ] AT+CPMS?  (FSM: IDLE)
+[18:17:05.279] [TX     ] +CPMS: "SM",0,20,"SM",0,20,"SM",0,20
+[18:17:05.281] [RX     ] AT+CUSD=1,"*#100#",15  (FSM: IDLE)
+[18:17:08.284] [URC    ] +CUSD: 0,"Saldo: 5.40 EUR (Validade: 31/12/2026)",15 after 2993 ms
+[18:17:08.292] [RX     ] AT+CUSD=1,"*#123#",15  (FSM: IDLE)
+[18:17:08.293] [TX     ] +CME ERROR: 515 (CME 515)
+[18:17:08.293] [RX     ] AT+CUSD=1,"*#000#",15  (FSM: IDLE)
+[18:17:08.293] [USSD   ] *#000# sent; the network does not answer
+[18:17:12.342] [RX     ] AT+INJECT="+351912345678","OPCAO_A"  (FSM: IDLE)
+[18:17:12.347] [URC    ] Incoming SMS stored at index 1 (CNMI mt=1)
+[18:17:12.353] [RX     ] AT+CMGR=1  (FSM: IDLE)
+[18:17:12.422] [TX     ] +CMGR: 1 (REC UNREAD)
+[18:17:12.426] [RX     ] AT+CMGD=1  (FSM: IDLE)
+[18:17:12.482] [STORE  ] Deleted index 1 (flag 0), used 0
+[18:17:12.483] [RX     ] AT+INJECT="+351913333333","opcao_b"  (FSM: IDLE)
+[18:17:12.484] [URC    ] Incoming SMS stored at index 1 (CNMI mt=1)
+[18:17:12.484] [RX     ] AT+CMGR=1  (FSM: IDLE)
+[18:17:12.549] [TX     ] +CMGR: 1 (REC UNREAD)
+[18:17:12.551] [RX     ] AT+CMGD=1  (FSM: IDLE)
+[18:17:12.621] [STORE  ] Deleted index 1 (flag 0), used 0
+[18:17:12.623] [RX     ] AT+INJECT="+351912345678","OPCAO_B"  (FSM: IDLE)
+[18:17:12.624] [URC    ] Incoming SMS stored at index 1 (CNMI mt=1)
+[18:17:12.625] [RX     ] AT+CMGR=1  (FSM: IDLE)
+[18:17:12.685] [TX     ] +CMGR: 1 (REC UNREAD)
+[18:17:12.688] [RX     ] AT+CMGD=1  (FSM: IDLE)
+[18:17:12.758] [STORE  ] Deleted index 1 (flag 0), used 0
+[18:17:12.761] [RX     ] AT+INJECT="+351914444444","OPCAO_C"  (FSM: IDLE)
+[18:17:12.761] [URC    ] Incoming SMS stored at index 1 (CNMI mt=1)
+[18:17:12.762] [RX     ] AT+CMGR=1  (FSM: IDLE)
+[18:17:12.830] [TX     ] +CMGR: 1 (REC UNREAD)
+[18:17:12.832] [RX     ] AT+CMGD=1  (FSM: IDLE)
+[18:17:12.889] [STORE  ] Deleted index 1 (flag 0), used 0
+[18:17:12.891] [RX     ] AT+CMGL="ALL"  (FSM: IDLE)
+[18:17:13.042] [TX     ] 0 message(s) listed with filter ALL
+[18:17:13.044] [RX     ] AT+FAULT=50,7  (FSM: IDLE)
+[18:17:13.045] [FAULT  ] AT+CMGS failure probability set to 50%
+[18:17:13.047] [RX     ] AT+CMGS="+351912345678"  (FSM: IDLE)
+[18:17:13.755] [FAULT  ] AT+CMGS to +351912345678 failed by fault injection
+[18:17:13.757] [TX     ] +CMS ERROR: 500
+[18:17:14.244] [RX     ] AT+CMGS="+351912345678"  (FSM: IDLE)
+[18:17:14.462] [STORE  ] Sent to +351912345678 (MR 1) stored at index 1
+[18:17:14.463] [TX     ] +CMGS: 1
+[18:17:14.476] [RX     ] AT+CMGS="+351913333333"  (FSM: IDLE)
+[18:17:15.266] [STORE  ] Sent to +351913333333 (MR 2) stored at index 2
+[18:17:15.266] [TX     ] +CMGS: 2
+[18:17:15.268] [RX     ] AT+FAULT=0  (FSM: IDLE)
+[18:17:15.268] [FAULT  ] AT+CMGS failure probability set to 0%

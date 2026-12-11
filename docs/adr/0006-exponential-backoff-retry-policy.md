@@ -1,24 +1,30 @@
-# ADR-006: Política de Retransmissão com Exponential Backoff e Jitter
+# ADR-006: Retransmission with Exponential Backoff and Jitter
 
-## Estado
-Aceite (2026-10-26)
+* **Status**: Accepted
+* **Date**: 2026-10-26
+* **Author**: António Nascimento
 
-## Contexto
-Nas redes móveis celulares, o canal rádio está sujeito a desvanecimento temporário (*Rayleigh fading*), ruído eletromagnético, bloqueio físico e congestionamento na torre celular (*Cell Congestion*). Durante estes eventos, a transmissão de um SMS (`AT+CMGS`) pode falhar temporariamente, devolvendo `ERROR` ou `+CMS ERROR: 500`.
+---
 
-Um cliente ingénuo que tente retransmitir imediatamente em loop cerrado provoca tempestades de pedidos (*request storm*), sobrecarregando o barramento do modem e a interface de rádio.
+## 1. Context
 
-## Decisão
-Implementar a extensão de fiabilidade rádio através de uma classe genérica [RetryPolicy.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/RetryPolicy.java) com:
-1. **Número máximo de tentativas configurável** (padrão: 3).
-2. **Backoff Exponencial**: Intervalo de espera cresce exponencialmente a cada falha ($T = \text{initialDelay} \times 2^k$, com valores 500 ms, 1000 ms, 2000 ms).
-3. **Jitter Aleatório**: Adição de uma variação pseudo-aleatória ($\pm 100$ ms) para evitar que múltiplos dispositivos sincronizados colidam na mesma janela temporal.
+SMS submission can fail transiently (radio conditions, congestion), returning `ERROR` or `+CMS ERROR: 500`. Immediate retransmission in a tight loop increases the load on the modem and on the network, and synchronised clients retrying at the same instants collide again.
 
-## Consequências
-### Positivas
-* Garante a entrega resiliente de mensagens SMS críticas (como as confirmações de voto ou alertas de saldo).
-* Protege a rede celular contra sobrecarga e sincronização espúria de pacotes.
-* Cumpre o requisito de extensão do protocolo de avaliação prática.
+## 2. Decision
 
-### Negativas
-* Em caso de falha persistente real da rede, o tempo total de resposta antes de reportar erro definitivo é prolongado.
+`RetryPolicy` repeats an operation until its final result code is `OK`, with:
+
+1. a configurable number of retries (3 by default);
+2. an exponential waiting time before retry *k*: `min(initialDelay × 2^(k−1), maxDelay)`, i.e. 500, 1000 and 2000 ms with the defaults (maximum 8000 ms);
+3. a uniform random jitter of ±100 ms added to each wait.
+
+The random source and the waiting function are injectable, so the behaviour is verified deterministically (tests K05–K06). The policy is exercised end to end with the fault-injection extension ([ADR-011](0011-fault-injection-and-deterministic-testing.md)).
+
+## 3. Consequences
+
+### Positive
+* Transient failures are recovered without immediate retransmission storms.
+* Errors reported as `+CME ERROR` or `+CMS ERROR` are recognised as failures.
+
+### Negative
+* Under a persistent failure the final error is reported only after all retries (about 3.5 s with the defaults).

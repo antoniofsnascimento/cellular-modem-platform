@@ -1,25 +1,31 @@
-# ADR-004: Gestão do Ciclo de Vida da Memória SIM e Prevenção de Exaustão
+# ADR-004: Immediate Deletion of Processed Messages from the SIM Storage
 
-## Estado
-Aceite (2026-10-22)
+* **Status**: Accepted
+* **Date**: 2026-10-22
+* **Author**: António Nascimento
 
-## Contexto
-Na norma 3GPP TS 27.005, a memória predefinida de armazenamento de mensagens curtas em modems é a memória do cartão SIM (`"SM"`). Fisicamente, a EEPROM de um SIM Card possui capacidade extremamente reduzida, alocando habitualmente espaço para apenas 20 a 50 mensagens SMS.
+---
 
-Num serviço de valor acrescentado de elevado tráfego (como uma Central de Votações por SMS), se as mensagens lidas forem mantidas no cartão, o índice de armazenamento esgota-se rapidamente, fazendo com que o modem rejeite mensagens subsequentes da rede móvel com o erro padrão `+CMS ERROR: 322` (*Memory full*).
+## 1. Context
 
-## Decisão
-Implementar no serviço cliente [ClientApp.java](file:///Users/antonionascimento/Library/CloudStorage/GoogleDrive-af13741@gmail.com/My%20Drive/Pessoal/Academia/Mestrado/1S/RedesMoveis/cellular-modem-platform/src/main/java/com/celer/client/ClientApp.java) uma **política de limpeza atómica imediata**:
-1. Receção do evento assíncrono `+CMTI: "SM", <index>`.
-2. Leitura da mensagem via `AT+CMGR=<index>`, com extração de remetente e conteúdo.
-3. Processamento do voto pelo serviço de domínio.
-4. **Eliminação imediata do registo físico através de `AT+CMGD=<index>`**.
+In 3GPP TS 27.005 the default message storage is the SIM ("SM"), which holds a small number of messages (20 in the emulator, `sms.capacity`). In a high-traffic service such as SMS televoting, keeping processed messages fills the storage and further incoming messages are rejected with `+CMS ERROR: 322` (memory full).
 
-## Consequências
-### Positivas
-* Garante que os slots da memória SIM permanecem livres para novos votos continuamente.
-* Evita interrupção do serviço ou saturação do modem em cenários de alta cadência.
-* Modela fielmente a prática recomendada de engenharia em gateways GSM industriais.
+## 2. Decision
 
-### Negativas
-* O histórico de mensagens não persiste na memória do modem; a responsabilidade de arquivo histórico passa exclusivamente para a base de dados ou logs da aplicação cliente.
+The client processes each incoming message as follows:
+
+1. receive `+CMTI: "SM",<index>`;
+2. read the message with `AT+CMGR=<index>` and extract sender and text (`SmsParser`);
+3. pass it to the voting service;
+4. delete it immediately with `AT+CMGD=<index>`.
+
+The index is always the one announced by `+CMTI`, never a fixed value.
+
+## 3. Consequences
+
+### Positive
+* The storage keeps free slots under continuous traffic; the emulator implements the capacity limit, so the behaviour can be verified (test M09).
+* The index of each message is handled correctly regardless of earlier contents of the storage.
+
+### Negative
+* Messages do not remain on the SIM; any archive must be kept by the application (here, the telemetry log).
