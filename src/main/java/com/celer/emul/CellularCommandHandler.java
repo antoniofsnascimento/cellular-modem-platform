@@ -404,7 +404,10 @@ final class CellularCommandHandler {
         };
     }
 
-    /** Reads the text after the "> " prompt: Ctrl+Z (0x1A) sends, ESC (0x1B) cancels and returns null. */
+    /**
+     * Reads the text after the "> " prompt: Ctrl+Z (0x1A) sends, ESC (0x1B) cancels and returns null.
+     * With echo on (ATE1) the text is echoed and each new line gets a new prompt, as in a physical modem.
+     */
     private String readMessageBody() throws IOException {
         StringBuilder body = new StringBuilder();
         int character;
@@ -418,9 +421,12 @@ final class CellularCommandHandler {
             }
             if (character == '\r' || character == '\n') {
                 if (body.length() > 0) body.append('\n');
+                if (session.echo && character == '\r') out.print("\r\n> ");
             } else {
                 body.append((char) character);
+                if (session.echo) out.print((char) character);
             }
+            if (session.echo) out.flush();
         }
         return null;
     }
