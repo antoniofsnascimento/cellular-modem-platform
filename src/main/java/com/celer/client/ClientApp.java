@@ -1,102 +1,170 @@
 package com.celer.client;
 
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+
+/**
+ * Command-line client that exercises the modem end to end over the virtual serial port: initialisation, SIM and
+ * registration, SMS configuration, the USSD balance service (success, unsupported code and timeout), the SMS
+ * voting service fed by received messages, and resilient SMS confirmation under injected faults.
+ *
+ * <p>Usage: {@code ClientApp [port] [telemetry-file]} (defaults: {@code /tmp/ttyB}, {@code telemetry.json}).
+ */
 public final class ClientApp {
-    public static void main(String[] args) {
+
+    private static final String PIN = "0000";
+    private static final long USSD_TIMEOUT_MS = 8000;
+    private static final long USSD_NO_ANSWER_TIMEOUT_MS = 4000;
+
+    private final SerialModemDriver driver;
+    private final TelemetryCollector telemetry;
+    private final VotingService votingService = new VotingService("OPCAO_A", "OPCAO_B");
+    private final UssdService ussdService = new UssdService(2.00);
+    private final RetryPolicy retryPolicy = new RetryPolicy(3, 500);
+    private double balance = -1;
+
+    private ClientApp(SerialModemDriver driver) {
+        this.driver = driver;
+        this.telemetry = new TelemetryCollector(driver.portPath());
+    }
+
+    public static void main(String[] args) throws Exception {
         String portPath = args.length > 0 ? args[0] : "/tmp/ttyB";
-        TelemetryCollector telemetry = new TelemetryCollector();
-        VotingService votingService = new VotingService("OPCAO_A", "OPCAO_B");
-        UssdService ussdService = new UssdService(2.00);
-        RetryPolicy retryPolicy = new RetryPolicy(3, 500);
-
-        System.out.println("=================================================");
-        System.out.println("  Cellular Modem Platform - Automated Test Suite ");
-        System.out.println("  Connected Serial Port: " + portPath);
-        System.out.println("=================================================\n");
-
+        Path telemetryFile = Path.of(args.length > 1 ? args[1] : "telemetry.json");
         try (SerialModemDriver driver = new SerialModemDriver(portPath)) {
             driver.open();
-
-            // --- 1. Basic Diagnostics ---
-            System.out.println(">>> 1. Basic Hayes Diagnostics");
-            executeAndRecord(driver, telemetry, "AT");
-            executeAndRecord(driver, telemetry, "ATI");
-
-            // --- 2. Security & SIM Initialization ---
-            System.out.println("\n>>> 2. Security & SIM Status");
-            CommandResult cpinCheck = executeAndRecord(driver, telemetry, "AT+CPIN?");
-            if (cpinCheck.response().contains("SIM PIN")) {
-                executeAndRecord(driver, telemetry, "AT+CPIN=0000");
-            }
-
-            // --- 3. Network Lifecycle: Scanning (0,2) -> Registered (0,1) ---
-            System.out.println("\n>>> 3. Network Registration Lifecycle");
-            executeAndRecord(driver, telemetry, "AT+CREG?");
-
-            System.out.println("Waiting for network attachment...");
-            for (int i = 0; i < 6; i++) {
-                Thread.sleep(1000);
-                CommandResult regPoll = executeAndRecord(driver, telemetry, "AT+CREG?");
-                if (regPoll.response().contains(",1")) {
-                    System.out.println("SUCCESS: Network attached (Home Network)!");
-                    break;
-                }
-            }
-            executeAndRecord(driver, telemetry, "AT+COPS?");
-            executeAndRecord(driver, telemetry, "AT+CSQ");
-
-            // --- 4. SMS Configuration ---
-            System.out.println("\n>>> 4. SMS Configuration");
-            executeAndRecord(driver, telemetry, "AT+CMGF=1");
-            executeAndRecord(driver, telemetry, "AT+CSCA?");
-
-            // --- 5. High-Level Feature 1: USSD Balance Inquiry ---
-            System.out.println("\n>>> 5. High-Level Feature: USSD Balance Inquiry");
-            CommandResult ussdResult = executeAndRecord(driver, telemetry, "AT+CUSD=1,\"*#100#\",15");
-            double balance = ussdService.parseBalance(ussdResult.response());
-            System.out.println("Current Balance: " + balance + " EUR");
-            if (ussdService.isBalanceCritical(balance)) {
-                System.out.println("WARNING: Low balance alert triggered!");
-            }
-
-            // --- 6. High-Level Feature 2: SMS Voting Center & Storage Management ---
-            System.out.println("\n>>> 6. High-Level Feature: SMS Voting Center");
-            String voter = "+351912345678";
-            executeAndRecord(driver, telemetry, "AT+INJECT=\"" + voter + "\",\"OPCAO_A\"");
-            executeAndRecord(driver, telemetry, "AT+CMGL=\"ALL\"");
-            executeAndRecord(driver, telemetry, "AT+CMGR=1");
-
-            String voteResponse = votingService.processVote(voter, "OPCAO_A");
-            System.out.println("Vote Decision for " + voter + ": " + voteResponse);
-
-            executeAndRecord(driver, telemetry, "AT+CMGD=1");
-
-            String duplicateResponse = votingService.processVote(voter, "OPCAO_B");
-            System.out.println("Duplicate Vote Decision: " + duplicateResponse);
-
-            // --- 7. Extension: Resilient SMS Confirmation (Retry Policy) ---
-            System.out.println("\n>>> 7. Extension: Resilient SMS Transmission");
-            CommandResult smsResult = retryPolicy.execute(() -> {
-                CommandResult res = driver.sendSms(voter, voteResponse);
-                telemetry.record(res);
-                return res;
-            });
-            System.out.println("Confirmation SMS Sent: " + smsResult.success() + " (" + smsResult.latencyMs() + "ms)");
-
-            // --- 8. Telemetry & Metric Reporting (Week 7) ---
-            System.out.println("\n" + telemetry.generateSummary(votingService, balance));
-            telemetry.exportToJson("telemetry.json", votingService, balance);
-            System.out.println("Telemetry written to telemetry.json\n");
-
-        } catch (Exception e) {
-            System.err.println("Client encountered error: " + e.getMessage());
-            e.printStackTrace();
+            ClientApp client = new ClientApp(driver);
+            client.run();
+            client.report(telemetryFile);
         }
     }
 
-    private static CommandResult executeAndRecord(SerialModemDriver driver, TelemetryCollector telemetry, String command) {
+    private void run() throws InterruptedException {
+        section("1. Basic commands");
+        send("ATE0");
+        send("AT+CMEE=1");
+        send("AT");
+        send("ATI");
+
+        section("2. SIM and network registration");
+        unlockSim();
+        awaitRegistration();
+        send("AT+COPS?");
+        send("AT+CSQ");
+        send("AT+CGREG?");
+
+        section("3. SMS configuration");
+        send("AT+CMGF=1");
+        send("AT+CSCA?");
+        send("AT+CNMI=2,1,0,0,0");
+        send("AT+CPMS?");
+
+        section("4. USSD balance service");
+        queryBalance();
+
+        section("5. SMS voting service");
+        receiveVotes(List.of(
+            new String[] {"+351912345678", "OPCAO_A"},
+            new String[] {"+351913333333", "opcao_b"},
+            new String[] {"+351912345678", "OPCAO_B"},
+            new String[] {"+351914444444", "OPCAO_C"}));
+        send("AT+CMGL=\"ALL\"");
+
+        section("6. Resilient SMS confirmation (fault injection p = 50 %, seed 7)");
+        send("AT+FAULT=50,7");
+        confirm("+351912345678", "Voto registado: OPCAO_A");
+        confirm("+351913333333", "Voto registado: OPCAO_B");
+        send("AT+FAULT=0");
+    }
+
+    private void unlockSim() throws InterruptedException {
+        CommandResult status = send("AT+CPIN?");
+        for (int attempt = 0; attempt < 10 && status.errorCode() == 14; attempt++) {
+            Thread.sleep(500);
+            status = send("AT+CPIN?");
+        }
+        if (status.response().contains("SIM PIN")) {
+            send("AT+CPIN=" + PIN);
+        }
+    }
+
+    private void awaitRegistration() throws InterruptedException {
+        for (int poll = 0; poll < 12; poll++) {
+            if (send("AT+CREG?").response().contains(",1")) {
+                System.out.println("Registered on the home network.");
+                return;
+            }
+            Thread.sleep(1000);
+        }
+        System.out.println("Network registration not completed.");
+    }
+
+    private void queryBalance() {
+        UssdService.UssdReply answered = ussd("*#100#", USSD_TIMEOUT_MS);
+        balance = answered.balance();
+        System.out.printf("Balance: %.2f EUR%s%n", balance, ussdService.isBalanceCritical(balance) ? " (LOW BALANCE ALERT)" : "");
+        ussd("*#123#", USSD_TIMEOUT_MS);
+        ussd("*#000#", USSD_NO_ANSWER_TIMEOUT_MS);
+    }
+
+    private UssdService.UssdReply ussd(String code, long timeoutMs) {
+        CommandResult result = driver.requestUssd(code, timeoutMs);
+        log(result);
+        UssdService.UssdReply reply = ussdService.interpret(result);
+        System.out.println("  USSD " + code + " -> " + reply.outcome() + " (" + reply.detail() + ")");
+        return reply;
+    }
+
+    /** Injects each message, reads it from the index announced by +CMTI, votes and frees the slot. */
+    private void receiveVotes(List<String[]> messages) {
+        for (String[] message : messages) {
+            CommandResult injected = send("AT+INJECT=\"" + message[0] + "\",\"" + message[1] + "\"");
+            OptionalInt index = SmsParser.cmtiIndex(injected.response());
+            if (index.isEmpty()) {
+                System.out.println("  No +CMTI received; message skipped.");
+                continue;
+            }
+            CommandResult read = send("AT+CMGR=" + index.getAsInt());
+            Optional<SmsParser.SmsMessage> sms = SmsParser.cmgr(index.getAsInt(), read.response());
+            sms.ifPresent(parsed -> System.out.println("  Vote from " + parsed.sender() + ": " + votingService.processSms(parsed)));
+            send("AT+CMGD=" + index.getAsInt());
+        }
+    }
+
+    private void confirm(String number, String text) {
+        CommandResult result = retryPolicy.execute(() -> {
+            CommandResult attempt = driver.sendSms(number, text);
+            log(attempt);
+            return attempt;
+        });
+        System.out.println("  Confirmation to " + number + ": " + result.finalResult() + " after " + retryPolicy.lastAttempts() + " attempt(s)");
+    }
+
+    private void report(Path telemetryFile) throws java.io.IOException {
+        TelemetryCollector.ServiceSnapshot services =
+            new TelemetryCollector.ServiceSnapshot(votingService.getResults(), votingService.getTotalVotes(), balance);
+        System.out.println();
+        System.out.println(telemetry.summary(services));
+        telemetry.exportToJson(telemetryFile, services);
+        System.out.println("Telemetry written to " + telemetryFile);
+    }
+
+    private CommandResult send(String command) {
         CommandResult result = driver.execute(command);
-        telemetry.record(result);
-        System.out.println("[CMD] " + command + " -> " + result.response().replace("\r\n", " ").trim() + " (" + result.latencyMs() + "ms)");
+        log(result);
         return result;
+    }
+
+    private void log(CommandResult result) {
+        telemetry.record(result);
+        System.out.printf("[%s] %s -> %s (%d ms)%n", result.success() ? " OK " : "FAIL", result.command(),
+            result.response().replace("\r", "").replace("\n", " | "), result.latencyMs());
+    }
+
+    private static void section(String title) {
+        System.out.println();
+        System.out.println(">>> " + title);
     }
 }

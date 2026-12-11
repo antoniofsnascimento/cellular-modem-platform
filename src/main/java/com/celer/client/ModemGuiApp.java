@@ -222,8 +222,9 @@ public final class ModemGuiApp extends JFrame {
             driver.open();
             updateConnectionState(true);
             logInfo("Ligado com sucesso à porta virtual " + port);
-            executeAsync("AT");
-            executeAsync("AT+CPIN?");
+            for (String command : new String[] {"ATE0", "AT+CMEE=1", "AT+CMGF=1", "AT+CNMI=2,1,0,0,0", "AT+CPIN?"}) {
+                executeAsync(command);
+            }
         } catch (Exception ex) {
             logInfo("Erro ao ligar a " + port + ": " + ex.getMessage());
             updateConnectionState(false);
@@ -279,10 +280,15 @@ public final class ModemGuiApp extends JFrame {
 
     private void executeUssdBalance() {
         worker.submit(() -> {
-            CommandResult res = executeAndInspect("AT+CUSD=1,\"*#100#\",15");
-            if (res.success()) {
-                double bal = ussdService.parseBalance(res.response());
-                SwingUtilities.invokeLater(() -> balanceLabel.setText(String.format("%.2f EUR", bal)));
+            logTx("AT+CUSD=1,\"*#100#\",15");
+            CommandResult res = driver.requestUssd("*#100#", 8000);
+            logRx(res.response(), res.latencyMs(), res.success());
+            UssdService.UssdReply reply = ussdService.interpret(res);
+            if (reply.outcome() == UssdService.Outcome.ANSWERED) {
+                double bal = reply.balance();
+                SwingUtilities.invokeLater(() -> balanceLabel.setText(String.format(java.util.Locale.ROOT, "%.2f EUR", bal)));
+            } else {
+                logInfo("USSD: " + reply.outcome() + " (" + reply.detail() + ")");
             }
         });
     }
@@ -292,25 +298,25 @@ public final class ModemGuiApp extends JFrame {
         String choice = (String) voteChoiceBox.getSelectedItem();
         worker.submit(() -> {
             CommandResult injectRes = executeAndInspect("AT+INJECT=\"" + voter + "\",\"" + choice + "\"");
-            int slotIndex = 1;
-            if (injectRes.response().contains("+CMTI:")) {
-                try {
-                    String sub = injectRes.response().substring(injectRes.response().indexOf("+CMTI:"));
-                    String[] parts = sub.split(",");
-                    if (parts.length > 1) {
-                        slotIndex = Integer.parseInt(parts[1].replaceAll("[^0-9]", ""));
-                    }
-                } catch (Exception ignored) {}
+            java.util.OptionalInt slot = SmsParser.cmtiIndex(injectRes.response());
+            if (slot.isEmpty()) {
+                logInfo("VAS: nenhum +CMTI recebido; voto ignorado.");
+                return;
             }
-            executeAndInspect("AT+CMGL=\"ALL\"");
-            executeAndInspect("AT+CMGR=" + slotIndex);
-
-            String decision = votingService.processVote(voter, choice);
-            logInfo("VAS Decisão de Voto [" + voter + "]: " + decision);
+            int slotIndex = slot.getAsInt();
+            CommandResult readRes = executeAndInspect("AT+CMGR=" + slotIndex);
+            java.util.Optional<SmsParser.SmsMessage> sms = SmsParser.cmgr(slotIndex, readRes.response());
+            if (sms.isEmpty()) {
+                logInfo("VAS: mensagem " + slotIndex + " ilegível; voto ignorado.");
+                return;
+            }
+            String decision = votingService.processSms(sms.get());
+            logInfo("VAS Decisão de Voto [" + sms.get().sender() + "]: " + decision);
 
             executeAndInspect("AT+CMGD=" + slotIndex);
 
-            CommandResult smsRes = retryPolicy.execute(() -> driver.sendSms(voter, decision));
+            String sender = sms.get().sender();
+            CommandResult smsRes = retryPolicy.execute(() -> driver.sendSms(sender, decision));
             logInfo("Confirmação SMS enviada: " + smsRes.success() + " (" + smsRes.latencyMs() + "ms)");
 
             SwingUtilities.invokeLater(this::updateVotingDisplay);
@@ -375,6 +381,11 @@ public final class ModemGuiApp extends JFrame {
                 String sub = resp.substring(resp.indexOf("+CSQ:") + 5).trim();
                 String rssiStr = sub.split(",")[0].trim();
                 int rssi = Integer.parseInt(rssiStr);
+                if (rssi == 99) { // 27.007: not known or not detectable
+                    signalLabel.setText("CSQ: 99 (desconhecido)");
+                    signalBar.setValue(0);
+                    return;
+                }
                 int dbm = (2 * rssi) - 113;
                 signalLabel.setText("CSQ: " + rssi + " (" + dbm + " dBm)");
                 signalBar.setValue(rssi);

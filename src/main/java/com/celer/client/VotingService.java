@@ -6,6 +6,10 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * SMS televoting: one vote per sender number, only for the configured options.
+ * The service knows nothing about AT commands; it receives the sender and text of messages read from the modem.
+ */
 public final class VotingService {
     private final Map<String, Integer> votes = new HashMap<>();
     private final Set<String> registeredVoters = new HashSet<>();
@@ -14,6 +18,11 @@ public final class VotingService {
         for (String option : options) {
             votes.put(option.toUpperCase(), 0);
         }
+    }
+
+    /** Processes a message read from the SIM storage. */
+    public String processSms(SmsParser.SmsMessage message) {
+        return processVote(message.sender(), message.text());
     }
 
     public synchronized String processVote(String senderNumber, String text) {
